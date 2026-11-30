@@ -211,6 +211,11 @@ tempCodeRunnerFile.py
 # PyPI configuration file
 .pypirc
 
+# Local environment settings
+.env
+.env.*
+!.env.example
+
 # Marimo
 marimo/_static/
 marimo/_lsp/

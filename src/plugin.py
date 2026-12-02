@@ -6,12 +6,34 @@ from governancekit.engine import (
     MonitorRegistry,
 )
 
-BASE_URL = "http://localhost:8000"
+from config import project_path_setting, required_setting
 
 
 # The conditional execution guardrail plugin
 class policy_checker_plugin:
     # https://docs.nvidia.com/nemo/relay/build-plugins/fundamentals/plugin-shape
+
+    def __init__(self) -> None:
+        self.base_url = required_setting("GOVERNANCEKIT_BASE_URL").rstrip("/")
+        self.admin_username = required_setting("GOVERNANCEKIT_ADMIN_USERNAME")
+        self.admin_password = required_setting("GOVERNANCEKIT_ADMIN_PASSWORD")
+        self.agent_name = required_setting("GOVERNANCEKIT_AGENT_NAME")
+        self.model_path = project_path_setting("GOVERNANCEKIT_MODEL_PATH")
+        if not self.model_path.is_file():
+            raise FileNotFoundError(f"GovernanceKit model not found: {self.model_path}")
+
+        try:
+            self.request_timeout = float(
+                required_setting("GOVERNANCEKIT_REQUEST_TIMEOUT_SECONDS")
+            )
+        except ValueError as error:
+            raise ValueError(
+                "GOVERNANCEKIT_REQUEST_TIMEOUT_SECONDS must be a positive number"
+            ) from error
+        if self.request_timeout <= 0:
+            raise ValueError(
+                "GOVERNANCEKIT_REQUEST_TIMEOUT_SECONDS must be a positive number"
+            )
 
     # Needs to return diagnostics. Verify input. Should not do anything lasting
     def validate(self, config: dict[str, Any]) -> list[dict[str, str]]:
@@ -23,18 +45,20 @@ class policy_checker_plugin:
         # Begin the call
 
         response = requests.post(
-            f"{BASE_URL}/traces/{self.trace_id}/check",
+            f"{self.base_url}/traces/{self.trace_id}/check",
             headers={"Authorization": f"Bearer {self.agent_token}"},
             json={"activity": action_name, "payload": args},
+            timeout=self.request_timeout,
         )
         response.raise_for_status()
 
         data = response.json()
         if data["decision"] == "allowed":
             response = requests.post(
-                f"{BASE_URL}/traces/{self.trace_id}/activities",
+                f"{self.base_url}/traces/{self.trace_id}/activities",
                 headers={"Authorization": f"Bearer {self.agent_token}"},
                 json={"activity": action_name, "payload": args},
+                timeout=self.request_timeout,
             )
             data = response.json()
             approval_id = data["instance_id"]
@@ -44,9 +68,10 @@ class policy_checker_plugin:
             # just a dummy we know it always fine.
             # Finishes the tool call. Will now be recoreded in log
             response = requests.post(
-                f"{BASE_URL}/traces/{self.trace_id}/activities/{approval_id}/finish",
+                f"{self.base_url}/traces/{self.trace_id}/activities/{approval_id}/finish",
                 headers={"Authorization": f"Bearer {self.agent_token}"},
                 json={"status": "completed"},
+                timeout=self.request_timeout,
             )
             response.raise_for_status()
             return None
@@ -62,21 +87,25 @@ class policy_checker_plugin:
     ) -> None:
         self.registry = MonitorRegistry()
         response = requests.post(
-            f"{BASE_URL}/token",
-            data={"username": "admin", "password": "pass"},
-            timeout=10,
+            f"{self.base_url}/token",
+            data={
+                "username": self.admin_username,
+                "password": self.admin_password,
+            },
+            timeout=self.request_timeout,
         )
         response.raise_for_status()
         self.admin_token = response.json()["access_token"]
 
         # Registers the model I.e. the ruleset that our guardrail will check against
-        with open("/home/gillgren/it_projekt/governancekit/scenarios/mp.decl") as f:
+        with self.model_path.open(encoding="utf-8") as f:
             decl = f.read()
 
         response = requests.post(
-            f"{BASE_URL}/models",
+            f"{self.base_url}/models",
             headers={"Authorization": f"Bearer {self.admin_token}"},
             json={"decl": decl},
+            timeout=self.request_timeout,
         )
         response.raise_for_status()
         model_id = response.json()["model_id"]
@@ -86,9 +115,10 @@ class policy_checker_plugin:
 
         # Registers a single agent and gets its token
         registration = requests.post(
-            f"{BASE_URL}/agents",
+            f"{self.base_url}/agents",
             headers={"Authorization": f"Bearer {self.admin_token}"},
-            json={"agent_name": "sole_agent"},
+            json={"agent_name": self.agent_name},
+            timeout=self.request_timeout,
         )
         registration.raise_for_status()
 
@@ -96,8 +126,9 @@ class policy_checker_plugin:
         agent_pass = registration.json()["secret"]
 
         agent_login = requests.post(
-            f"{BASE_URL}/token",
+            f"{self.base_url}/token",
             data={"username": agent_id, "password": agent_pass},
+            timeout=self.request_timeout,
         )
         agent_login.raise_for_status()
 
@@ -105,9 +136,10 @@ class policy_checker_plugin:
         self.agent_token = agent_token
 
         response = requests.post(
-            f"{BASE_URL}/traces",
+            f"{self.base_url}/traces",
             headers={"Authorization": f"Bearer {agent_token}"},
             json={"model_id": model_id},
+            timeout=self.request_timeout,
         )
         response.raise_for_status()
 

@@ -1,7 +1,6 @@
 import plugin
 import requests_mock
 
-
 def test_check_legality():
     with requests_mock.Mocker() as m:
         m.post(" http://localhost:8000/traces/denied_test/check",

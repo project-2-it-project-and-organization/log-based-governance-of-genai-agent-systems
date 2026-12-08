@@ -38,4 +38,4 @@ jobs:
        pip install pytest requests_mock
     - name: Run unit test
       run: |
-        pytest
+        PYTHONPATH="$GITHUB_WORKSPACE/src" pytest

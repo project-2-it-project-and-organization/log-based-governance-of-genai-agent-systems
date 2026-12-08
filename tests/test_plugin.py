@@ -1,5 +1,6 @@
-import plugin
 import requests_mock
+
+import plugin
 
 
 def test_check_legality():

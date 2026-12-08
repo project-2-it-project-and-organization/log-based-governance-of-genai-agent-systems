@@ -28,6 +28,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
+      with:
+	submodules: recursive
+	fetch-depth: 0
     - name: Set up Python 3.11
       uses: actions/setup-python@v3
       with:
@@ -38,4 +41,4 @@ jobs:
        pip install pytest requests_mock nemo-relay
     - name: Run unit test
       run: |
-        PYTHONPATH="$GITHUB_WORKSPACE/src" pytest
+        PYTHONPATH="$GITHUB_WORKSPACE/src" pytest tests/

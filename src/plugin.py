@@ -48,6 +48,10 @@ class Trace:
 #   nested in, e.g. a "ticket-42" scope with agent scopes "anna" and "erik"
 #   inside it: both agents then work on the same trace. An agent scope that is
 #   not nested in anything is its own case, with a trace of its own.
+# - the agent that acts first in a case starts its trace. By default, the
+#   plugin adds every other agent that acts in the case to the trace. A case
+#   can instead be restricted (restrict_case): then only agents an admin has
+#   added (add_agent) may join, and the server refuses the others.
 class policy_checker_plugin:
     # https://docs.nvidia.com/nemo/relay/build-plugins/fundamentals/plugin-shape
 
@@ -109,6 +113,10 @@ class policy_checker_plugin:
         self._agents: dict[str, Agent] = {}  # agent scope name -> agent
         self._agent_locks: dict[str, threading.Lock] = {}  # one per agent name
         self._traces: dict[str, Trace] = {}  # case scope uuid -> trace
+        # Cases (by name) that only agents added by an admin may join, and the
+        # agents the admin added to each case
+        self._restricted: set[str] = set()
+        self._admitted: dict[str, set[str]] = {}
 
         # The execution intercept wraps the tool itself, so we can begin the
         # activity before the tool runs and finish it with the real outcome.
@@ -169,6 +177,13 @@ class policy_checker_plugin:
                 raise PolicyViolation(
                     f"{activity} denied: not allowed by the model "
                     f"({response.json().get('detail')})"
+                )
+            # 404: the server doesn't let this agent see the trace, because
+            # an admin hasn't added it (only happens in a restricted case)
+            if response.status_code == 404:
+                raise PolicyViolation(
+                    f"{activity} denied: this agent may not work on the trace, "
+                    f"an admin has not added it ({response.json().get('detail')})"
                 )
             response.raise_for_status()
             data = response.json()
@@ -234,9 +249,54 @@ class policy_checker_plugin:
                 case_name, parent = self._scopes[parent]
         return case_uuid, case_name
 
+    # Makes `case_name` a restricted case: besides the agent that starts its
+    # trace, only agents added with add_agent may work on it. Call it before
+    # the case's first tool call.
+    def restrict_case(self, case_name: str) -> None:
+        with self._lock:
+            self._restricted.add(case_name)
+
+    # As admin: let `agent_name` work on the case `case_name`. Adds it to the
+    # case's trace right away if the trace has started, else once it starts.
+    async def add_agent(self, case_name: str, agent_name: str) -> None:
+        await asyncio.to_thread(self._admit, case_name, agent_name)
+
+    def _admit(self, case_name: str, agent_name: str) -> None:
+        agent = self._agent(agent_name)
+        with self._lock:
+            self._admitted.setdefault(case_name, set()).add(agent_name)
+            for trace in self._traces.values():
+                if trace.case_name == case_name and agent_name not in trace.agent_names:
+                    self._add_to_trace(trace, agent_name, agent)
+        log.info("admin let agent %r work on %r", agent_name, case_name)
+
+    # Whether `agent_name` may join the trace of case `case_name`
+    def _may_join(self, case_name: str, agent_name: str) -> bool:
+        return case_name not in self._restricted or agent_name in self._admitted.get(
+            case_name, set()
+        )
+
+    # As admin: adds an agent to a running trace. Only agents on a trace may
+    # act on it, and only an admin may add one. Call with self._lock held.
+    def _add_to_trace(self, trace: Trace, agent_name: str, agent: Agent) -> None:
+        response = requests.post(
+            f"{self.base_url}/traces/{trace.trace_id}/agents",
+            headers=self._auth(self.admin_token),
+            json={"agent_id": agent.agent_id},
+            timeout=self.request_timeout,
+        )
+        response.raise_for_status()
+        trace.agent_names.add(agent_name)
+        log.info(
+            "agent %r joined trace %s for %r",
+            agent_name,
+            trace.trace_id,
+            trace.case_name,
+        )
+
     # The trace for the case this agent scope belongs to, and the agent's token.
     # Starts the trace on the case's first tool call, and adds later agents to
-    # the running trace.
+    # the running trace if they may join it.
     def _trace_for(self, scope) -> tuple[str, str]:
         case_uuid, case_name = self._case_of(scope)
         agent = self._agent(scope.name)
@@ -265,22 +325,16 @@ class policy_checker_plugin:
                     case_name,
                 )
             elif scope.name not in trace.agent_names:
-                # Only agents on a trace may act on it, and only an admin may
-                # add one: add this agent to the running trace
-                response = requests.post(
-                    f"{self.base_url}/traces/{trace.trace_id}/agents",
-                    headers=self._auth(self.admin_token),
-                    json={"agent_id": agent.agent_id},
-                    timeout=self.request_timeout,
-                )
-                response.raise_for_status()
-                trace.agent_names.add(scope.name)
-                log.info(
-                    "agent %r joined trace %s for %r",
-                    scope.name,
-                    trace.trace_id,
-                    case_name,
-                )
+                if self._may_join(case_name, scope.name):
+                    self._add_to_trace(trace, scope.name, agent)
+                else:
+                    # Restricted case and no admin added this agent: leave it
+                    # off the trace, so the server refuses its activities
+                    log.info(
+                        "agent %r is not on the trace for %r: no admin added it",
+                        scope.name,
+                        case_name,
+                    )
             return trace.trace_id, agent.token
 
     # The agent for this scope name, registering it the first time. Registering

@@ -8,6 +8,7 @@ started yourself.
 """
 
 import asyncio
+import inspect
 import os
 import socket
 import sys
@@ -164,8 +165,9 @@ def server():
 @pytest.fixture
 def run_scenario(server):
     """
-    Runs `scenario` (an async function without arguments) with the plugin
-    started, the way src/main.py does, and returns a Result.
+    Runs `scenario` with the plugin started, the way src/main.py does, and
+    returns a Result. `scenario` is an async function that takes no arguments,
+    or one: the running plugin, to act as admin through it (add_agent etc.).
     """
 
     def run(scenario) -> Result:
@@ -176,7 +178,10 @@ def run_scenario(server):
             nemo_relay.plugin.validate(config, PLUGIN_TOML)
             activation = await nemo_relay.plugin.initialize(config, PLUGIN_TOML)
             try:
-                await scenario()
+                if inspect.signature(scenario).parameters:
+                    await scenario(_FreshPlugin.current)
+                else:
+                    await scenario()
                 # Delivers the last scope events, so ended cases end their trace
                 await nemo_relay.subscribers.flush_async()
             finally:

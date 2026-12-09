@@ -337,3 +337,92 @@ def test_small_refund_needs_no_approval(run_scenario):
     run_scenario(scenario)
 
     assert ran == ["issue_refund"]
+
+
+# ---------- Restricted cases: only agents an admin added may join ----------
+
+
+def test_agent_not_added_by_admin_is_refused_in_a_restricted_case(run_scenario):
+    ran = []
+
+    async def scenario(governance):
+        governance.restrict_case("ticket")
+        with case("ticket"):
+
+            async def anna_starts(h):
+                await call(h, "verify_identity", {"method": "bankid"})
+
+            async def sara_tries(h):
+                with pytest.raises(PolicyViolation, match="may not work on the trace"):
+                    await call(h, "view_account", ran=ran)
+
+            await as_agent("anna", anna_starts)
+            await as_agent("sara", sara_tries)
+
+    result = run_scenario(scenario)
+
+    assert ran == []
+    assert result.agent_names(result.trace) == {"anna"}
+
+
+def test_agent_added_by_admin_may_join_a_restricted_case(run_scenario):
+    ran = []
+
+    async def scenario(governance):
+        governance.restrict_case("ticket")
+        with case("ticket"):
+
+            async def anna_starts(h):
+                await call(h, "verify_identity", {"method": "bankid"})
+
+            async def sara_views(h):
+                await call(h, "view_account", ran=ran)
+
+            await as_agent("anna", anna_starts)
+            await governance.add_agent("ticket", "sara")
+            await as_agent("sara", sara_views)
+
+    result = run_scenario(scenario)
+
+    assert ran == ["view_account"]
+    assert result.agent_names(result.trace) == {"anna", "sara"}
+
+
+def test_admin_can_add_an_agent_before_the_trace_has_started(run_scenario):
+    async def scenario(governance):
+        governance.restrict_case("ticket")
+        await governance.add_agent("ticket", "sara")
+        with case("ticket"):
+
+            async def anna_starts(h):
+                await call(h, "verify_identity", {"method": "bankid"})
+
+            async def sara_views(h):
+                await call(h, "view_account")
+
+            await as_agent("anna", anna_starts)
+            await as_agent("sara", sara_views)
+
+    result = run_scenario(scenario)
+
+    assert result.agent_names(result.trace) == {"anna", "sara"}
+    assert result.begins(result.trace)[-1] == ("view_account", "allowed")
+
+
+def test_restricting_one_case_does_not_restrict_others(run_scenario):
+    async def scenario(governance):
+        governance.restrict_case("ticket-1")
+        with case("ticket-2"):
+
+            async def anna_starts(h):
+                await call(h, "verify_identity", {"method": "bankid"})
+
+            async def sara_views(h):
+                await call(h, "view_account")
+
+            await as_agent("anna", anna_starts)
+            await as_agent("sara", sara_views)
+
+    result = run_scenario(scenario)
+
+    assert result.agent_names(result.trace) == {"anna", "sara"}

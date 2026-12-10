@@ -7,23 +7,36 @@ import nemo_relay.plugin
 import pytest
 import requests
 
-from config import PROJECT_ROOT, project_path_setting, required_setting
+from config import DEFAULTS, PROJECT_ROOT, project_path_setting, setting
 from plugin import policy_checker_plugin
 
 
-def test_required_setting_returns_the_value(monkeypatch):
+def test_setting_returns_the_value(monkeypatch):
     monkeypatch.setenv("SOME_SETTING", "value")
-    assert required_setting("SOME_SETTING") == "value"
+    assert setting("SOME_SETTING") == "value"
 
 
 @pytest.mark.parametrize("value", [None, ""])
-def test_required_setting_that_is_missing_or_empty_is_an_error(monkeypatch, value):
+def test_setting_without_a_default_that_is_missing_or_empty_is_an_error(
+    monkeypatch, value
+):
     if value is None:
         monkeypatch.delenv("SOME_SETTING", raising=False)
     else:
         monkeypatch.setenv("SOME_SETTING", value)
     with pytest.raises(ValueError, match="Missing required setting: SOME_SETTING"):
-        required_setting("SOME_SETTING")
+        setting("SOME_SETTING")
+
+
+@pytest.mark.parametrize("name", sorted(DEFAULTS))
+def test_setting_that_is_not_set_uses_its_default(monkeypatch, name):
+    monkeypatch.delenv(name, raising=False)
+    assert setting(name) == DEFAULTS[name]
+
+
+def test_setting_that_is_set_overrides_its_default(monkeypatch):
+    monkeypatch.setenv("GOVERNANCEKIT_REQUEST_TIMEOUT_SECONDS", "3")
+    assert setting("GOVERNANCEKIT_REQUEST_TIMEOUT_SECONDS") == "3"
 
 
 def test_relative_path_setting_is_relative_to_the_project_root(monkeypatch):
@@ -48,19 +61,24 @@ def test_plugin_reads_its_settings(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "setting",
-    [
-        "GOVERNANCEKIT_BASE_URL",
-        "GOVERNANCEKIT_ADMIN_USERNAME",
-        "GOVERNANCEKIT_ADMIN_PASSWORD",
-        "GOVERNANCEKIT_MODEL_PATH",
-        "GOVERNANCEKIT_REQUEST_TIMEOUT_SECONDS",
-    ],
+    "name",
+    ["GOVERNANCEKIT_BASE_URL", "GK_ADMIN_SECRET"],
 )
-def test_plugin_refuses_to_start_without_a_setting(monkeypatch, setting):
-    monkeypatch.delenv(setting)
-    with pytest.raises(ValueError, match=setting):
+def test_plugin_refuses_to_start_without_a_required_setting(monkeypatch, name):
+    monkeypatch.delenv(name)
+    with pytest.raises(ValueError, match=name):
         policy_checker_plugin()
+
+
+def test_plugin_starts_with_only_the_required_settings(monkeypatch):
+    for name in DEFAULTS:
+        monkeypatch.delenv(name, raising=False)
+
+    plugin = policy_checker_plugin()
+
+    assert plugin.admin_username == "admin"
+    assert plugin.model_path == PROJECT_ROOT / DEFAULTS["GOVERNANCEKIT_MODEL_PATH"]
+    assert plugin.request_timeout == 10
 
 
 @pytest.mark.parametrize("timeout", ["ten", "0", "-1"])
@@ -77,7 +95,7 @@ def test_plugin_refuses_a_model_file_that_does_not_exist(monkeypatch):
 
 
 def test_plugin_does_not_start_with_a_wrong_admin_password(monkeypatch, server):
-    monkeypatch.setenv("GOVERNANCEKIT_ADMIN_PASSWORD", "wrong")
+    monkeypatch.setenv("GK_ADMIN_SECRET", "wrong")
 
     async def start():
         config = nemo_relay.plugin.PluginConfig()

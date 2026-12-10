@@ -7,7 +7,7 @@ from typing import Any
 import nemo_relay
 import requests
 
-from config import project_path_setting, required_setting
+from config import project_path_setting, setting
 
 log = logging.getLogger("policy_checker_plugin")
 
@@ -57,16 +57,16 @@ class policy_checker_plugin:
 
     # Reads the settings from the environment (.env), see config.py
     def __init__(self) -> None:
-        self.base_url = required_setting("GOVERNANCEKIT_BASE_URL").rstrip("/")
-        self.admin_username = required_setting("GOVERNANCEKIT_ADMIN_USERNAME")
-        self.admin_password = required_setting("GOVERNANCEKIT_ADMIN_PASSWORD")
+        self.base_url = setting("GOVERNANCEKIT_BASE_URL").rstrip("/")
+        self.admin_username = setting("GOVERNANCEKIT_ADMIN_USERNAME")
+        self.admin_password = setting("GK_ADMIN_SECRET")
         self.model_path = project_path_setting("GOVERNANCEKIT_MODEL_PATH")
         if not self.model_path.is_file():
             raise FileNotFoundError(f"GovernanceKit model not found: {self.model_path}")
 
         try:
             self.request_timeout = float(
-                required_setting("GOVERNANCEKIT_REQUEST_TIMEOUT_SECONDS")
+                setting("GOVERNANCEKIT_REQUEST_TIMEOUT_SECONDS")
             )
         except ValueError as error:
             raise ValueError(

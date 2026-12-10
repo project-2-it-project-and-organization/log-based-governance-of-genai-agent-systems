@@ -4,20 +4,28 @@ This is a project for the course "it-projekt och organisation" at Umeå universi
 
 ## Purpose
 
-This project demonstrates how to govern AI-agent actions using rules evaluated
-against a trace of prior actions. Before a tool runs, a policy plugin asks
-GovernanceKit whether the requested action is allowed in the current process.
-For example, the policy requires identity verification before an agent can
-view an account.
+This project is a NeMo Relay plugin that sits between AI agents and the tools
+they call. Every tool call passes through the plugin. Before the tool runs, the
+plugin asks whether the action is allowed, blocks it if it isn't, and afterwards
+reports whether it completed or failed.
 
-The demo uses simple placeholder tools and has two parts:
+The governance logic itself comes from
+[GovernanceKit](https://github.com/filipnaudot/governancekit), included as a
+Git submodule. GovernanceKit holds the rules and a trace of everything that has
+happened in each case, and decides whether an action may run now, given what
+came before. For example, the rules require identity verification before an
+agent can view an account.
 
-- **A:** one agent on its own trace. It shows denied calls, an unknown tool, a
-  call that waits for another to finish, and a tool that crashes.
-- **B:** three agents sharing one trace, working on a refund together.
+The plugin connects the two: any agent that runs on NeMo Relay gets
+GovernanceKit's rules applied to its tool calls, just by enabling the plugin.
+The demo shows this with simulated agents and placeholder tools.
+
+The demo has six parts, from one agent on its own trace to several agents
+working on several tickets at the same time. When it starts, it asks which
+demo to run. To skip the question, give the numbers: `src/main.py 2 4`.
 
 Agent scopes nested inside the same outer scope share a trace. An agent scope
-that is not nested in anything gets a trace of its own.
+that is not nested in anything gets a trace of its own (Will be changed in the future most likely).
 
 ## Project layout
 
@@ -28,68 +36,87 @@ src/
   config.py     environment and project-path settings
 dependencies/
   governancekit/ GovernanceKit service (Git submodule)
+compose.yaml    runs GovernanceKit with this project's .env
 tests/          project tests
 ```
 
+## Configuration
+
+The settings in `.env` are the plugin's: what any application needs to use
+it. The demo adds no settings of its own.
+
+**Plugin**, in `.env` (see `.env.example`):
+
+| Setting | Required | Default |
+|---|---|---|
+| `GOVERNANCEKIT_BASE_URL` | yes | |
+| `GK_ADMIN_SECRET` | yes: the server's admin password, read by both the plugin and the server | |
+| `GOVERNANCEKIT_MODEL_PATH` | no: the rules to enforce | `dependencies/governancekit/scenarios/mp.decl` |
+| `GOVERNANCEKIT_ADMIN_USERNAME` | no | `admin` |
+| `GOVERNANCEKIT_REQUEST_TIMEOUT_SECONDS` | no | `10` |
+
+The defaults are in `src/config.py`.
+
+**Demo** (`src/main.py`): its values are fixed in the code, not settings. The
+demo is written for the support-ticket model `mp.decl`: its tools, arguments
+and expected outcomes all come from it. So it always uses that model, even
+when `GOVERNANCEKIT_MODEL_PATH` names another one. To govern a different
+process, set `GOVERNANCEKIT_MODEL_PATH` in your own application, and write a
+demo for that model.
+
 ## Run the demo
 
-The demo requires Python 3.11 or newer and, optionally, Docker. Run these commands from the
-project root in PowerShell:
+The demo requires Python 3.11 or newer and, optionally, Docker. It uses two
+terminals: one for the GovernanceKit service and one for the demo. Run the
+commands from the project root.
 
-```powershell
-git submodule update --init --recursive
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-Copy-Item .env.example .env
+Set up the project:
+
+```bash
+git submodule update --init --recursive # To download the submodule
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+cp .env.example .env
 ```
 
-Set the values in the root `.env`. In particular,
-`GOVERNANCEKIT_ADMIN_PASSWORD` must match `GK_ADMIN_SECRET` in
-`dependencies/governancekit/.env`.
+Set a password in `GK_ADMIN_SECRET` in `.env`. Both the plugin and the
+GovernanceKit server read it from there, so it is set in one place.
 
-In a second PowerShell window, start the GovernanceKit service:
+In a second terminal, start the GovernanceKit service from the project root:
 
-```powershell
-Set-Location dependencies\governancekit
-Copy-Item .env.example .env
-```
-
-Set `GK_ADMIN_SECRET` in that `.env` to the same value as
-`GOVERNANCEKIT_ADMIN_PASSWORD` in the root `.env`, then run:
-
-```powershell
+```bash
 docker compose up --build
 ```
 
-Without Docker, start the service from the project root instead. This needs no
-`.env` file in `dependencies/governancekit`; use the same password as in the
-root `.env`:
+Without Docker, start it with uvicorn instead, giving it the same `.env`:
 
-```powershell
-.\.venv\Scripts\python.exe -m pip install -e "dependencies/governancekit[server]"
-$env:GK_ADMIN_SECRET = "<password>"
-.\.venv\Scripts\python.exe -m uvicorn governancekit.server.main:app --port 8000
+```bash
+.venv/bin/python -m pip install -e "dependencies/governancekit[server]"
+.venv/bin/python -m uvicorn governancekit.server.main:app --port 8000 --env-file .env
 ```
 
-Once the service is running, return to the project root in the first window and
-start the demo using the virtual environment's Python:
+Once the service is running, return to the first terminal and start the demo:
 
-```powershell
-.\.venv\Scripts\python.exe src\main.py
+```bash
+.venv/bin/python src/main.py
 ```
+
+With Docker, you can also follow the demo live in GovernanceKit's frontend:
+open http://localhost:3000, log in as `admin` with the password from
+`GK_ADMIN_SECRET`, and open the Monitors tab. (Without Docker there is no
+frontend)
 
 The demo prints what was allowed, blocked and waited for, and whether each trace
-followed the rules. Local `.env` files are ignored by Git; the `.env.example` files
-document the required settings.
+followed the rules. 
 
 ## Tests
 
 The tests start their own GovernanceKit server and run the plugin against it,
-so you don't need Docker, a running server or a `.env` file:
+so you don't need Docker, a running server or a `.env` file.
 
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-.\.venv\Scripts\python.exe -m pytest
+```bash
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m pytest
 ```
 
 `tests/test_plugin.py` checks what the plugin allows, blocks and waits for, and

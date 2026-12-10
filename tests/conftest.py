@@ -32,10 +32,9 @@ os.environ.update(
     {
         "GOVERNANCEKIT_BASE_URL": "http://127.0.0.1:1",
         "GOVERNANCEKIT_ADMIN_USERNAME": "admin",
-        "GOVERNANCEKIT_ADMIN_PASSWORD": ADMIN_PASSWORD,
+        "GK_ADMIN_SECRET": ADMIN_PASSWORD,
         "GOVERNANCEKIT_MODEL_PATH": "dependencies/governancekit/scenarios/mp.decl",
         "GOVERNANCEKIT_REQUEST_TIMEOUT_SECONDS": "10",
-        "NEMO_RELAY_CONFIG_PATH": "plugin.toml",
     }
 )
 

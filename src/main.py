@@ -1,27 +1,21 @@
 import asyncio
 import contextvars
 import logging
+import os
 import sys
 
 import nemo_relay
 import nemo_relay.plugin
 
-from config import project_path_setting, required_setting
+from config import PROJECT_ROOT, project_path_setting
 from plugin import policy_checker_plugin
 
 # Runs tool calls against the support-ticket model in
 # governancekit/scenarios/mp.decl and prints what the governance plugin decided.
 # All tools are dummies.
 #
-#   python src/main.py          runs all six demos
-#   python src/main.py 2 4      runs only demo 2 and demo 4
-#
-# 1. One agent on one trace
-# 2. Two agents on one trace
-# 3. Three agents on one trace
-# 4. Three agents on two traces, running at the same time
-# 5. governancekit's scenarios/multi_agent.sh, through the plugin
-# 6. governancekit's scenarios/multi_trace.sh, through the plugin
+#   python src/main.py          asks which demos to run (see DEMOS below)
+#   python src/main.py 2 4      runs demo 2 and demo 4 without asking
 
 logging.basicConfig(
     level=logging.INFO, format="  [governance] %(message)s", stream=sys.stdout
@@ -30,6 +24,21 @@ logging.basicConfig(
 # The case (ticket) the current task works on. Only used to show it in the
 # output, so you can tell the tickets apart when they run at the same time.
 current_case = contextvars.ContextVar("current_case", default="")
+
+# The demo's own fixed values. They are not settings: the demo is written for
+# one model, and only the plugin's settings (see config.py) go in .env.
+
+
+# The model the demo is written for: its tools, arguments and expected outcomes
+# all come from it. The demo always uses it, whatever GOVERNANCEKIT_MODEL_PATH says.
+DEMO_MODEL = "dependencies/governancekit/scenarios/mp.decl"
+# How NeMo Relay activates the plugin
+PLUGIN_TOML = PROJECT_ROOT / "plugin.toml"
+# The agent scope of demo 1, which isn't nested in a case
+DEMO_AGENT_NAME = "demo-agent"
+# How the demo agents verify the customer. BankID meets the model's rule, so
+# the demo's "should be allowed" steps are allowed.
+IDENTITY_METHOD = "bankid"
 
 
 # A dummy tool that takes `seconds` to run, so other calls can happen meanwhile
@@ -391,12 +400,26 @@ async def multi_trace_script(governance: policy_checker_plugin) -> None:
     print("\n6c. All three ticket scopes have ended, so their traces are ended")
 
 
+# Makes the plugin use the demo's model, and says so if .env names another one
+def use_demo_model() -> None:
+    demo_model = (PROJECT_ROOT / DEMO_MODEL).resolve()
+    if os.environ.get("GOVERNANCEKIT_MODEL_PATH"):
+        configured = project_path_setting("GOVERNANCEKIT_MODEL_PATH").resolve()
+        if configured != demo_model:
+            print(
+                f"Note: GOVERNANCEKIT_MODEL_PATH is {configured}, but the demo is "
+                f"written for {DEMO_MODEL} and uses that instead."
+            )
+    os.environ["GOVERNANCEKIT_MODEL_PATH"] = str(demo_model)
+
+
 async def main(demos: set[str]) -> None:
-    plugin_config_path = project_path_setting("NEMO_RELAY_CONFIG_PATH")
+    plugin_config_path = PLUGIN_TOML
     if not plugin_config_path.is_file():
         raise FileNotFoundError(f"NeMo Relay config not found: {plugin_config_path}")
-    scope_name = required_setting("NEMO_RELAY_SCOPE_NAME")
-    identity_method = required_setting("DEMO_IDENTITY_METHOD")
+    use_demo_model()
+    scope_name = DEMO_AGENT_NAME
+    identity_method = IDENTITY_METHOD
 
     # Kept in a variable, so demos 5 and 6 can act as admin through it
     governance = policy_checker_plugin()
@@ -425,11 +448,51 @@ async def main(demos: set[str]) -> None:
         await activation.close()
 
 
+# The demos, by number, as the menu lists them
+DEMOS = {
+    "1": "One agent on one trace",
+    "2": "Two agents on one trace",
+    "3": "Three agents on one trace",
+    "4": "Three agents on two traces, at the same time",
+    "5": "governancekit's multi_agent.sh, through the plugin",
+    "6": "governancekit's multi_trace.sh, through the plugin",
+}
+
+
+# Lists the demos and asks which to run, until the answer is valid
+def ask_for_demos() -> set[str]:
+    print("Demos:")
+    for number, title in DEMOS.items():
+        print(f"  {number}. {title}")
+    while True:
+        try:
+            answer = input(
+                "\nWhich demo? A number, several (e.g. 2 4), Enter for all, q to quit: "
+            )
+        except EOFError:  # input closed, e.g. Ctrl+D
+            sys.exit(0)
+        answer = answer.strip().lower()
+        if answer in ("q", "quit"):
+            sys.exit(0)
+        if not answer:
+            return set(DEMOS)
+        chosen = set(answer.replace(",", " ").split())
+        unknown = chosen - DEMOS.keys()
+        if not unknown:
+            return chosen
+        print(f"No demo {', '.join(sorted(unknown))}: choose from 1 to {len(DEMOS)}")
+
+
 if __name__ == "__main__":
-    # Which demos to run, e.g. "python src/main.py 2 4". None given: all
-    all_demos = {"1", "2", "3", "4", "5", "6"}
-    chosen = set(sys.argv[1:]) or all_demos
-    unknown = chosen - all_demos
-    if unknown:
-        sys.exit(f"Unknown demo {', '.join(sorted(unknown))}: choose from 1 to 6")
+    if sys.argv[1:]:
+        # Demos given on the command line, e.g. "python src/main.py 2 4"
+        chosen = set(sys.argv[1:])
+        unknown = chosen - DEMOS.keys()
+        if unknown:
+            sys.exit(f"Unknown demo {', '.join(sorted(unknown))}: choose from 1 to 6")
+    elif sys.stdin.isatty():
+        chosen = ask_for_demos()
+    else:
+        # Not run from a terminal (e.g. piped): run them all, without asking
+        chosen = set(DEMOS)
     asyncio.run(main(chosen))

@@ -1,0 +1,19 @@
+# GovernanceKit for this project: the API on :8000 and the frontend on :3000.
+# Usage, from the project root: docker compose up --build
+#
+# Reuses the services in dependencies/governancekit/compose.yaml, unchanged,
+# and gives the API this project's .env, so GK_ADMIN_SECRET is set in one
+# place for both the server and the plugin.
+services:
+  api:
+    extends:
+      file: dependencies/governancekit/compose.yaml
+      service: api
+    env_file:
+      - path: .env
+        required: false
+
+  frontend:
+    extends:
+      file: dependencies/governancekit/compose.yaml
+      service: frontend

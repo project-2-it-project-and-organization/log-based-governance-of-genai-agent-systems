@@ -1,0 +1,5 @@
+# For running the tests: pip install -r requirements-dev.txt
+-r requirements.txt
+# The tests start a real GovernanceKit server, so they need its server extras
+-e ./dependencies/governancekit[server]
+pytest

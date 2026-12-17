@@ -1,8 +1,8 @@
 # Full project: GovernanceKit API and frontend, plus this project's demo.
 # Usage, from the project root: docker compose up --build
 #
-# Extends the existing GovernanceKit services and gives the server and demo
-# this project's GK_ADMIN_SECRET. The demo uses the API's Compose service name.
+# Extends the existing GovernanceKit services and gives the server and plugin
+# this project's GK_ADMIN_SECRET. The plugin uses the API's Compose service name.
 services:
   api:
     extends:
@@ -28,7 +28,7 @@ services:
       file: dependencies/governancekit/compose.yaml
       service: frontend
 
-  demo:
+  plugin:
     build: .
     env_file:
       - path: .env

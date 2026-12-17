@@ -102,7 +102,7 @@ To run only selected demos (for example, demos 2 and 4), start the stack and
 then run:
 
 ```bash
-docker compose run --rm demo 2 4
+docker compose run --rm plugin 2 4
 ```
 
 The command starts the API automatically if it is not already running. The

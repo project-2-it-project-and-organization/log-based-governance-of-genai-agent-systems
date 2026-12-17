@@ -1,9 +1,8 @@
-# GovernanceKit for this project: the API on :8000 and the frontend on :3000.
+# Full project: GovernanceKit API and frontend, plus this project's demo.
 # Usage, from the project root: docker compose up --build
 #
-# Reuses the services in dependencies/governancekit/compose.yaml, unchanged,
-# and gives the API this project's .env, so GK_ADMIN_SECRET is set in one
-# place for both the server and the plugin.
+# Extends the existing GovernanceKit services and gives the server and demo
+# this project's GK_ADMIN_SECRET. The demo uses the API's Compose service name.
 services:
   api:
     extends:
@@ -12,8 +11,31 @@ services:
     env_file:
       - path: .env
         required: false
+    environment:
+      GK_ADMIN_SECRET: ${GK_ADMIN_SECRET:?Set GK_ADMIN_SECRET in the project .env file}
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/openapi.json', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   frontend:
     extends:
       file: dependencies/governancekit/compose.yaml
       service: frontend
+
+  demo:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      GOVERNANCEKIT_BASE_URL: http://api:8000
+      GK_ADMIN_SECRET: ${GK_ADMIN_SECRET:?Set GK_ADMIN_SECRET in the project .env file}
+    depends_on:
+      api:
+        condition: service_healthy

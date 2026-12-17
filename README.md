@@ -36,7 +36,8 @@ src/
   config.py     environment and project-path settings
 dependencies/
   governancekit/ GovernanceKit service (Git submodule)
-compose.yaml    runs GovernanceKit with this project's .env
+Dockerfile      builds this project's demo image
+compose.yaml    runs the demo, GovernanceKit API and frontend
 tests/          project tests
 ```
 
@@ -64,50 +65,77 @@ when `GOVERNANCEKIT_MODEL_PATH` names another one. To govern a different
 process, set `GOVERNANCEKIT_MODEL_PATH` in your own application, and write a
 demo for that model.
 
-## Run the demo
+## Run with Docker
 
-The demo requires Python 3.11 or newer and, optionally, Docker. It uses two
-terminals: one for the GovernanceKit service and one for the demo. Run the
-commands from the project root.
+Docker Compose runs the demo and its GovernanceKit API and frontend together.
+Run these commands from the project root.
 
-Set up the project:
+If you have not cloned the repository yet, initialize its GovernanceKit
+submodule too:
 
 ```bash
-git submodule update --init --recursive # To download the submodule
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+git clone --recurse-submodules <repository-url>
+```
+
+For an existing checkout, fetch the submodule and create the local environment
+file:
+
+```bash
+git submodule update --init --recursive
 cp .env.example .env
 ```
 
-Set a password in `GK_ADMIN_SECRET` in `.env`. Both the plugin and the
-GovernanceKit server read it from there, so it is set in one place.
-
-In a second terminal, start the GovernanceKit service from the project root:
+In PowerShell, use `Copy-Item .env.example .env` instead of `cp`. Set
+`GK_ADMIN_SECRET` in `.env` to a password of your choice. The demo and server
+read the same value.
 
 ```bash
 docker compose up --build
 ```
 
-Without Docker, start it with uvicorn instead, giving it the same `.env`:
+The demo runs all six examples and prints its output in the terminal. The
+GovernanceKit frontend is available at http://localhost:3000; log in as `admin`
+with the password from `GK_ADMIN_SECRET` and open the Monitors tab. Stop the
+services with Ctrl+C.
+
+To run only selected demos (for example, demos 2 and 4), start the stack and
+then run:
+
+```bash
+docker compose run --rm demo 2 4
+```
+
+The command starts the API automatically if it is not already running. The
+API keeps its state in memory, so traces are lost when it restarts.
+
+## Run without Docker
+
+The demo requires Python 3.11 or newer. From the project root, initialize the
+submodule, install the project, and create `.env`:
+
+```bash
+git submodule update --init --recursive
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+cp .env.example .env
+```
+
+Set `GK_ADMIN_SECRET` in `.env`. In one terminal, start GovernanceKit:
 
 ```bash
 .venv/bin/python -m pip install -e "dependencies/governancekit[server]"
-.venv/bin/python -m uvicorn governancekit.server.main:app --port 8000 --env-file .env
+.venv/bin/python -m uvicorn governancekit.server.main:app --host 127.0.0.1 --port 8000 --env-file .env
 ```
 
-Once the service is running, return to the first terminal and start the demo:
+In another terminal, run the demo:
 
 ```bash
 .venv/bin/python src/main.py
 ```
 
-With Docker, you can also follow the demo live in GovernanceKit's frontend:
-open http://localhost:3000, log in as `admin` with the password from
-`GK_ADMIN_SECRET`, and open the Monitors tab. (Without Docker there is no
-frontend)
-
-The demo prints what was allowed, blocked and waited for, and whether each trace
-followed the rules. 
+Pass demo numbers to run only selected examples, such as
+`.venv/bin/python src/main.py 2 4`. The demo prints what was allowed, blocked
+and waited for, and whether each trace followed the rules.
 
 ## Tests
 

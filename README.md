@@ -24,7 +24,8 @@ The demo shows this with simulated agents and placeholder tools.
 
 The demo has six parts, from one agent on its own trace to several agents
 working on several tickets at the same time. When it starts, it asks which
-demo to run. To directly run the programs without the programs give a bracket of the tools clal you want to run i.e. `src/main.py 2 4`.
+demo to run. To skip the question, give the numbers of the demos you want to
+run, for example `src/main.py 2 4`.
 
 Agent scopes nested inside the same outer scope share a trace. An agent scope
 that is not nested in anything gets a trace of its own (Will be changed in the future most likely).

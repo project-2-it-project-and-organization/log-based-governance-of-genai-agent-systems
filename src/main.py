@@ -262,7 +262,9 @@ if __name__ == "__main__":
         chosen = set(sys.argv[1:])
         unknown = chosen - DEMOS.keys()
         if unknown:
-            sys.exit(f"Unknown demo {', '.join(sorted(unknown))}: choose from 1 to {len(DEMOS)}")
+            sys.exit(
+                f"Unknown demo {', '.join(sorted(unknown))}: choose from 1 to {len(DEMOS)}"
+            )
     elif sys.stdin.isatty():
         chosen = ask_for_demos()
     else:

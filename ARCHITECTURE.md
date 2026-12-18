@@ -8,31 +8,28 @@ against an MP-Declare model and shows the traces in its frontend.
 flowchart LR
   subgraph host["NeMo Relay application"]
     relay["NeMo Relay runtime"]
-    plugin["Policy plugin<br/>src/plugin.py"]
     tools["Tools"]
     config["Settings<br/>src/config.py + .env"]
     model["MP-Declare model<br/>.decl file"]
+    plugin["Policy plugin<br/>src/plugin.py"]
+    relay <-->|"1, 6"| plugin
+    tools <-->|"3, 4"| plugin
     config -.-> plugin
     model -.-> plugin
-    relay -->|"1"| plugin
-    plugin -->|"3"| tools
-    tools -->|"4"| plugin
-    plugin -->|"6"| relay
   end
 
   subgraph gk["GovernanceKit submodule"]
-    direction TB
-    ui["Frontend<br/>localhost:3000"]
-    api["FastAPI service"]
+    api["API"]
     engine["MonitorRegistry<br/>MP-Declare engine"]
     state["Agents, traces, monitors<br/>and audit state"]
-    ui <-->|"requests and live updates"| api
+    ui["Frontend<br/>localhost:3000"]
     api --> engine
     api --> state
+    api <-->|"requests and live updates"| ui
   end
 
-  plugin -.->|"login and model registration"| api
   plugin -->|"2, 5"| api
+  plugin -.->|"login and model registration"| api
 ```
 
 Dashed arrows happen once, when the plugin starts. The plugin reads its

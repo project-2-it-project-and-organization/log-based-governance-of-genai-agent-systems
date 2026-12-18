@@ -37,44 +37,11 @@
             "justMyCode": true
         },
         {
-            "name": "Demo 3: three agents, one trace",
+            "name": "Demo 3: three agents, two traces",
             "type": "debugpy",
             "request": "launch",
             "program": "${workspaceFolder}/src/main.py",
             "args": ["3"],
-            "cwd": "${workspaceFolder}",
-            "python": "${workspaceFolder}/.venv/Scripts/python.exe",
-            "console": "integratedTerminal",
-            "justMyCode": true
-        },
-        {
-            "name": "Demo 4: three agents, two traces",
-            "type": "debugpy",
-            "request": "launch",
-            "program": "${workspaceFolder}/src/main.py",
-            "args": ["4"],
-            "cwd": "${workspaceFolder}",
-            "python": "${workspaceFolder}/.venv/Scripts/python.exe",
-            "console": "integratedTerminal",
-            "justMyCode": true
-        },
-        {
-            "name": "Demo 5: multi_agent.sh through the plugin",
-            "type": "debugpy",
-            "request": "launch",
-            "program": "${workspaceFolder}/src/main.py",
-            "args": ["5"],
-            "cwd": "${workspaceFolder}",
-            "python": "${workspaceFolder}/.venv/Scripts/python.exe",
-            "console": "integratedTerminal",
-            "justMyCode": true
-        },
-        {
-            "name": "Demo 6: multi_trace.sh through the plugin",
-            "type": "debugpy",
-            "request": "launch",
-            "program": "${workspaceFolder}/src/main.py",
-            "args": ["6"],
             "cwd": "${workspaceFolder}",
             "python": "${workspaceFolder}/.venv/Scripts/python.exe",
             "console": "integratedTerminal",

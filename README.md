@@ -36,7 +36,7 @@ that is not nested in anything gets a trace of its own (Will be changed in the f
 
 ## Use the plugin in your own application
 
-Your application needs three things for the plugin to govern it.
+Your application needs four things for the plugin to govern it.
 
 1. Tools are run through NeMo Relay with nemo_relay.tools.execute. A tool
    called any other way never reaches the plugin.
@@ -44,6 +44,11 @@ Your application needs three things for the plugin to govern it.
    name in GovernanceKit.
 3. Agents that work on the same case run inside one outer scope for that
    case, for example a ticket. They then share a trace.
+4. Agents that run at the same time are each started as their own asyncio
+   task with nemo_relay.fork_asyncio_context(). Without it the tasks share one
+   scope stack, and a tool call can be credited to the wrong agent without
+   any error. See as_agent in [src/main.py](src/main.py) for how to start
+   agents this way.
 
 Then register the plugin and start it with [plugin.toml](plugin.toml) before
 your agents run. The settings are read from .env (see

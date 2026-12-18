@@ -97,3 +97,36 @@ The plugin maps NeMo Relay scopes to GovernanceKit concepts.
 - The first agent to act in a case starts the trace. Other agents join it
   automatically when they act. If the case is restricted, only agents that an
   admin has added may join.
+
+## Thread safety
+
+Several agents can call tools at the same time, so the plugin is called
+concurrently. NeMo Relay itself is safe to use from many tasks, but it does
+not protect the plugin's own state. The application, the plugin and
+GovernanceKit each handle part of the problem.
+
+The application must give each agent its own scope stack. It does this by
+starting every agent as its own asyncio task with
+nemo_relay.fork_asyncio_context(). If the tasks share one stack, the plugin
+cannot tell them apart, and a tool call can be credited to the wrong agent.
+
+Inside the plugin, two locks prevent duplicates. When two agents in the same
+case act at the same moment, both could see that no trace exists and each
+start one. The plugin checks for the trace and creates it under one lock, so
+the second agent joins the trace the first one started. A separate lock per
+agent name makes sure each agent is registered with GovernanceKit only once,
+without making other agents wait.
+
+NeMo Relay delivers scope events from a separate thread, and they can arrive
+just after the tool call that needs them. The plugin therefore waits up to
+two seconds for the agent's scope before deciding which case the call
+belongs to.
+
+The plugin never blocks the event loop. Its calls to GovernanceKit run in
+worker threads, so an agent that is told to wait can keep retrying while
+the other agents continue, and the activity it is waiting for can still
+finish.
+
+Finally, the plugin assumes that GovernanceKit handles concurrent requests
+on the same trace correctly. That part is GovernanceKit's responsibility and
+is not covered by this project.

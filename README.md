@@ -131,7 +131,7 @@ different process, set GOVERNANCEKIT_MODEL_PATH in your own application.
 ## Run the demo
 
 The demo shows the plugin at work with simulated agents and placeholder tools.
-It has six parts, from one agent on its own trace to several agents working on
+It has three parts, from one agent on its own trace to several agents working on
 several tickets at the same time.
 
 The demo requires Python 3.11 or newer and, optionally, Docker. It uses two
@@ -170,7 +170,7 @@ Once the service is running, return to the first terminal and start the demo:
 ```
 
 It asks which demo to run. To skip the question, give the numbers of the demos
-you want to run, for example `src/main.py 2 4`.
+you want to run, for example `src/main.py 1 3`.
 
 With Docker, you can also follow the demo live in GovernanceKit's frontend.
 Open http://localhost:3000, log in as admin with the password from

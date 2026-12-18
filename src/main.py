@@ -15,7 +15,7 @@ from plugin import policy_checker_plugin
 # All tools are dummies.
 #
 #   python src/main.py          asks which demos to run (see DEMOS below)
-#   python src/main.py 2 4      runs demo 2 and demo 4 without asking
+#   python src/main.py 1 3      runs demo 1 and demo 3 without asking
 
 logging.basicConfig(
     level=logging.INFO, format="  [governance] %(message)s", stream=sys.stdout
@@ -145,61 +145,8 @@ async def two_agents_one_trace(identity_method: str) -> None:
     print("\n2c. The ticket-1 scope has ended, so its trace is ended")
 
 
-async def three_agents_one_trace(identity_method: str) -> None:
-    print("\n=== 3. Three agents on one trace: ticket-42 ===")
-    # Every agent scope inside the ticket-42 scope works on the same trace
-    with nemo_relay.scope.scope("ticket-42", nemo_relay.ScopeType.Custom):
-        print("\n3a. Anna verifies the customer and views the account (allowed)")
-
-        async def anna_verifies(h) -> None:
-            await call(h, "verify_identity", {"method": identity_method})
-            await call(h, "view_account", {})
-
-        await as_agent("anna", anna_verifies)
-
-        print("\n3b. Anna issues a refund of 20000 without approval (denied)")
-
-        async def anna_refunds(h) -> None:
-            await call(h, "issue_refund", {"amount": 20000, "resource": "anna"})
-
-        await as_agent("anna", anna_refunds)
-
-        print("\n3c. Erik and Sara join the ticket and look at the account")
-
-        async def opens_ticket(h) -> None:
-            await call(h, "view_account", {})
-
-        await asyncio.gather(
-            as_agent("erik", opens_ticket), as_agent("sara", opens_ticket)
-        )
-
-        print("\n3d. At the same time: Erik (supervisor) approves, Sara issues it")
-        print("    (Sara should wait until Erik's approval has finished)")
-
-        async def erik_approves(h) -> None:
-            approval = {"amount": 20000, "approver_role": "supervisor"}
-            approval["resource"] = "erik"
-            await call(h, "approve_refund", approval, dummy_tool(1))
-
-        async def sara_issues(h) -> None:
-            await asyncio.sleep(0.2)  # Erik's approval has begun, not finished
-            await call(h, "issue_refund", {"amount": 20000, "resource": "sara"})
-
-        await asyncio.gather(
-            as_agent("erik", erik_approves), as_agent("sara", sara_issues)
-        )
-
-        print("\n3e. Anna closes the ticket as resolved")
-
-        async def anna_closes(h) -> None:
-            await call(h, "close_ticket", {"status": "resolved"})
-
-        await as_agent("anna", anna_closes)
-    print("\n3f. The ticket-42 scope has ended, so its trace is ended")
-
-
 async def three_agents_two_traces(identity_method: str) -> None:
-    print("\n=== 4. Three agents on two traces at the same time ===")
+    print("\n=== 3. Three agents on two traces at the same time ===")
     print("    ticket-7: Anna and Erik.  ticket-8: Anna and Sara.")
     print("    Anna works on both tickets at once. The tickets don't share")
     print("    anything: a verification on ticket-7 doesn't count on ticket-8.")
@@ -234,170 +181,7 @@ async def three_agents_two_traces(identity_method: str) -> None:
         await as_agent("sara", sara_finishes)
 
     await asyncio.gather(as_case("ticket-7", ticket_7), as_case("ticket-8", ticket_8))
-    print("\n4. Both ticket scopes have ended, so both traces are ended")
-
-
-async def multi_agent_script(governance: policy_checker_plugin) -> None:
-    print("\n=== 5. governancekit's multi_agent.sh, through the plugin ===")
-    print("    One refund ticket with Anna, Erik (supervisor) and Sara. The case is")
-    print("    restricted: only agents the admin has added may work on it.")
-    governance.restrict_case("ticket-100")
-    with nemo_relay.scope.scope("ticket-100", nemo_relay.ScopeType.Custom):
-        print(
-            "\n5a. Anna starts the trace. A password is not enough to view the account"
-        )
-
-        async def anna_uses_password(h) -> None:
-            await call(h, "verify_identity", {"method": "password"})
-            await call(h, "view_account", {})
-
-        await as_agent("anna", anna_uses_password)
-
-        print("\n5b. Anna identifies the customer with BankID and views the account")
-
-        async def anna_uses_bankid(h) -> None:
-            await call(h, "verify_identity", {"method": "bankid"})
-            await call(h, "view_account", {})
-
-        await as_agent("anna", anna_uses_bankid)
-
-        print("\n5c. Anna tries to issue a refund of 20000 without an approval")
-
-        async def anna_refunds(h) -> None:
-            await call(h, "issue_refund", {"amount": 20000, "resource": "anna"})
-
-        await as_agent("anna", anna_refunds)
-
-        print("\n5d. Anna approves the refund herself, but she is not a supervisor")
-
-        async def anna_approves(h) -> None:
-            approval = {"amount": 20000, "approver_role": "agent", "resource": "anna"}
-            await call(h, "approve_refund", approval)
-            await call(h, "issue_refund", {"amount": 20000, "resource": "anna"})
-
-        await as_agent("anna", anna_approves)
-
-        print("\n5e. Sara tries to issue the refund before the admin has added her")
-
-        async def sara_refunds(h) -> None:
-            await call(h, "issue_refund", {"amount": 20000, "resource": "sara"})
-
-        await as_agent("sara", sara_refunds)
-
-        print("\n5f. Admin adds Erik (supervisor) and Sara to the trace")
-        await governance.add_agent("ticket-100", "erik")
-        await governance.add_agent("ticket-100", "sara")
-
-        print(
-            "\n5g. At the same time: Erik approves the refund, Sara tries to issue it"
-        )
-        print("    (Sara should wait until Erik's approval has finished)")
-
-        async def erik_approves(h) -> None:
-            approval = {"amount": 20000, "approver_role": "supervisor"}
-            approval["resource"] = "erik"
-            await call(h, "approve_refund", approval, dummy_tool(1))
-
-        async def sara_issues(h) -> None:
-            await asyncio.sleep(0.2)  # Erik's approval has begun, not finished
-            await call(h, "issue_refund", {"amount": 20000, "resource": "sara"})
-
-        await asyncio.gather(
-            as_agent("erik", erik_approves), as_agent("sara", sara_issues)
-        )
-
-        print("\n5h. Anna closes the ticket as resolved")
-
-        async def anna_closes(h) -> None:
-            await call(h, "close_ticket", {"status": "resolved"})
-
-        await as_agent("anna", anna_closes)
-    print("\n5i. The ticket-100 scope has ended, so its trace is ended (conformant)")
-
-
-async def multi_trace_script(governance: policy_checker_plugin) -> None:
-    print("\n=== 6. governancekit's multi_trace.sh, through the plugin ===")
-    print("    Three refund tickets at the same time, each restricted to the")
-    print("    agents the admin added. Erik is the supervisor on all three.")
-    print("    A: Anna and Erik follow the rules: conformant.")
-    print("    B: Erik approves, then may not issue it himself; the approved")
-    print("       refund is never issued: violated when the trace ends.")
-    print("    C: Erik approves 30000, Sara issues 25000: allowed when it")
-    print("       begins, but violated when the trace ends.")
-
-    print("\n6a. Admin sets up who may work on which ticket")
-    for ticket, helpers in {
-        "ticket-A": ["erik"],
-        "ticket-B": ["erik"],
-        "ticket-C": ["sara", "erik"],
-    }.items():
-        governance.restrict_case(ticket)
-        for helper in helpers:
-            await governance.add_agent(ticket, helper)
-
-    def acts(*steps):
-        # An agent's work: the tool calls `steps`, as (tool, args) pairs. Each
-        # tool takes 0.5s (like ACT_SECONDS in the script), so the tickets overlap
-        async def work(h) -> None:
-            for tool, args in steps:
-                await call(h, tool, args, dummy_tool(0.5))
-
-        return work
-
-    supervisor = {"approver_role": "supervisor", "resource": "erik"}
-
-    async def ticket_a() -> None:
-        await as_agent(
-            "anna",
-            acts(("verify_identity", {"method": "sms"}), ("view_account", {})),
-        )
-        await as_agent(
-            "erik", acts(("approve_refund", {"amount": 15000, **supervisor}))
-        )
-        await as_agent(
-            "anna",
-            acts(
-                ("issue_refund", {"amount": 15000, "resource": "anna"}),
-                ("close_ticket", {"status": "resolved"}),
-            ),
-        )
-
-    async def ticket_b() -> None:
-        await as_agent(
-            "sara",
-            acts(("verify_identity", {"method": "bankid"}), ("view_account", {})),
-        )
-        await as_agent(
-            "erik",
-            acts(
-                ("approve_refund", {"amount": 20000, **supervisor}),
-                ("issue_refund", {"amount": 20000, "resource": "erik"}),
-            ),
-        )
-        await as_agent("sara", acts(("close_ticket", {"status": "resolved"})))
-
-    async def ticket_c() -> None:
-        await as_agent("anna", acts(("verify_identity", {"method": "bankid"})))
-        await as_agent("sara", acts(("view_account", {})))
-        await as_agent(
-            "erik", acts(("approve_refund", {"amount": 30000, **supervisor}))
-        )
-        await as_agent(
-            "sara", acts(("issue_refund", {"amount": 25000, "resource": "sara"}))
-        )
-        await as_agent("anna", acts(("close_ticket", {"status": "resolved"})))
-
-    async def after(seconds: float, ticket) -> None:
-        await asyncio.sleep(seconds)
-        await ticket()
-
-    print("\n6b. The three tickets are worked on at the same time")
-    await asyncio.gather(
-        as_case("ticket-A", ticket_a),
-        as_case("ticket-B", lambda: after(0.3, ticket_b)),
-        as_case("ticket-C", lambda: after(0.6, ticket_c)),
-    )
-    print("\n6c. All three ticket scopes have ended, so their traces are ended")
+    print("\n3. Both ticket scopes have ended, so both traces are ended")
 
 
 # Makes the plugin use the demo's model, and says so if .env names another one
@@ -421,9 +205,7 @@ async def main(demos: set[str]) -> None:
     scope_name = DEMO_AGENT_NAME
     identity_method = IDENTITY_METHOD
 
-    # Kept in a variable, so demos 5 and 6 can act as admin through it
-    governance = policy_checker_plugin()
-    nemo_relay.plugin.register("policy_checker_plugin", governance)
+    nemo_relay.plugin.register("policy_checker_plugin", policy_checker_plugin())
     config = nemo_relay.plugin.PluginConfig()
     nemo_relay.plugin.validate(config, str(plugin_config_path))
     # Runs the register function in the plugin.
@@ -434,13 +216,7 @@ async def main(demos: set[str]) -> None:
         if "2" in demos:
             await two_agents_one_trace(identity_method)
         if "3" in demos:
-            await three_agents_one_trace(identity_method)
-        if "4" in demos:
             await three_agents_two_traces(identity_method)
-        if "5" in demos:
-            await multi_agent_script(governance)
-        if "6" in demos:
-            await multi_trace_script(governance)
         # Delivers the last scope events, so the last traces are ended
         await nemo_relay.subscribers.flush_async()
     # Close the plugin
@@ -452,10 +228,7 @@ async def main(demos: set[str]) -> None:
 DEMOS = {
     "1": "One agent on one trace",
     "2": "Two agents on one trace",
-    "3": "Three agents on one trace",
-    "4": "Three agents on two traces, at the same time",
-    "5": "governancekit's multi_agent.sh, through the plugin",
-    "6": "governancekit's multi_trace.sh, through the plugin",
+    "3": "Three agents on two traces, at the same time",
 }
 
 
@@ -467,7 +240,7 @@ def ask_for_demos() -> set[str]:
     while True:
         try:
             answer = input(
-                "\nWhich demo? A number, several (e.g. 2 4), Enter for all, q to quit: "
+                "\nWhich demo? A number, several (e.g. 1 3), Enter for all, q to quit: "
             )
         except EOFError:  # input closed, e.g. Ctrl+D
             sys.exit(0)
@@ -485,11 +258,13 @@ def ask_for_demos() -> set[str]:
 
 if __name__ == "__main__":
     if sys.argv[1:]:
-        # Demos given on the command line, e.g. "python src/main.py 2 4"
+        # Demos given on the command line, e.g. "python src/main.py 1 3"
         chosen = set(sys.argv[1:])
         unknown = chosen - DEMOS.keys()
         if unknown:
-            sys.exit(f"Unknown demo {', '.join(sorted(unknown))}: choose from 1 to 6")
+            sys.exit(
+                f"Unknown demo {', '.join(sorted(unknown))}: choose from 1 to {len(DEMOS)}"
+            )
     elif sys.stdin.isatty():
         chosen = ask_for_demos()
     else:
